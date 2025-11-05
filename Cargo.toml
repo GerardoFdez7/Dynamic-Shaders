@@ -1,0 +1,13 @@
+[package]
+name = "dynamic-shaders"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+glium = "0.34"
+cgmath = "0.18"
+winit = "0.29"
+
+[[bin]]
+name = "dynamic-shaders"
+path = "src/main.rs"
