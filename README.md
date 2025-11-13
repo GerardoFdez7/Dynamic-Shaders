@@ -57,23 +57,26 @@ Dynamic-Shaders/
 ### **VERTEX SHADER** (`shaders.rs`)
 
 #### Uniformes:
-| Uniforme | Tipo | Descripción |
-|----------|------|-------------|
-| `model` | `mat4` | Matriz de transformación del modelo |
-| `view` | `mat4` | Matriz de vista de la cámara |
-| `projection` | `mat4` | Matriz de proyección perspectiva |
-| `time` | `float` | Tiempo transcurrido en segundos |
+
+| Uniforme     | Tipo    | Descripción                         |
+| ------------ | ------- | ----------------------------------- |
+| `model`      | `mat4`  | Matriz de transformación del modelo |
+| `view`       | `mat4`  | Matriz de vista de la cámara        |
+| `projection` | `mat4`  | Matriz de proyección perspectiva    |
+| `time`       | `float` | Tiempo transcurrido en segundos     |
 
 #### Funciones de Ruido:
 
 **1. Simplex Noise 3D** (`snoise(vec3 v)`)
+
 - **Entrada**: Coordenadas 3D en espacio de ruido
 - **Salida**: Valor de ruido en rango aproximado [-1, 1]
 - **Uso**: Base para la distorsión de superficie
 - Basado en el algoritmo de Stefan Gustavson (más eficiente que Perlin clásico)
 
 **2. Turbulencia** (`turbulence(vec3 p, float time_offset)`)
-- **Entrada**: 
+
+- **Entrada**:
   - `p`: Posición 3D
   - `time_offset`: Desplazamiento temporal para animación
 - **Salida**: Suma de 4 octavas de ruido absoluto
@@ -105,20 +108,23 @@ vec3 distorted_position = position + normal * turbulent_noise * distortion_ampli
 ### **FRAGMENT SHADER** (`shaders.rs`)
 
 #### Uniformes:
-| Uniforme | Tipo | Descripción |
-|----------|------|-------------|
-| `time` | `float` | Tiempo transcurrido en segundos |
-| `camera_pos` | `vec3` | Posición de la cámara en espacio mundial |
+
+| Uniforme     | Tipo    | Descripción                              |
+| ------------ | ------- | ---------------------------------------- |
+| `time`       | `float` | Tiempo transcurrido en segundos          |
+| `camera_pos` | `vec3`  | Posición de la cámara en espacio mundial |
 
 #### Funciones de Ruido:
 
 **1. Perlin Noise 3D** (`perlin(vec3 P)`)
+
 - **Entrada**: Coordenadas 3D
 - **Salida**: Valor de ruido en rango aproximado [-1, 1]
 - **Uso**: Patrones de actividad solar base
 - Implementación clásica con interpolación suave (fade function)
 
 **2. Fractal Brownian Motion** (`fbm(vec3 p)`)
+
 - **Entrada**: Posición 3D
 - **Salida**: Suma ponderada de 5 octavas de Perlin noise
 - **Parámetros**:
@@ -130,9 +136,10 @@ vec3 distorted_position = position + normal * turbulent_noise * distortion_ampli
 - **Uso**: Crear patrones complejos y naturales de turbulencia solar
 
 **3. Cellular Noise / Worley Noise** (`cellular(vec3 p)`)
+
 - **Entrada**: Posición 3D
 - **Salida**: Distancia al punto celular más cercano [0, 1]
-- **Algoritmo**: 
+- **Algoritmo**:
   - Divide el espacio en celdas 3D
   - Coloca un punto aleatorio en cada celda
   - Retorna la distancia al punto más cercano
@@ -167,13 +174,13 @@ float combined_noise = base_activity * 0.5 + turbulence * 0.3 + spots * 0.2;
 
 Simula el **espectro de emisión de cuerpo negro** (escala de temperatura):
 
-| Rango | Color | Temperatura Simulada |
-|-------|-------|---------------------|
-| 0.0 - 0.2 | Negro → Rojo oscuro | ~1000K - 2000K |
-| 0.2 - 0.4 | Rojo oscuro → Rojo brillante | ~2000K - 3500K |
-| 0.4 - 0.6 | Rojo → Naranja | ~3500K - 4500K |
-| 0.6 - 0.8 | Naranja → Amarillo | ~4500K - 5500K |
-| 0.8 - 1.0 | Amarillo → Blanco | ~5500K - 7000K+ |
+| Rango     | Color                        | Temperatura Simulada |
+| --------- | ---------------------------- | -------------------- |
+| 0.0 - 0.2 | Negro → Rojo oscuro          | ~1000K - 2000K       |
+| 0.2 - 0.4 | Rojo oscuro → Rojo brillante | ~2000K - 3500K       |
+| 0.4 - 0.6 | Rojo → Naranja               | ~3500K - 4500K       |
+| 0.6 - 0.8 | Naranja → Amarillo           | ~4500K - 5500K       |
+| 0.8 - 1.0 | Amarillo → Blanco            | ~5500K - 7000K+      |
 
 **Entrada**: Intensidad normalizada [0, 1]  
 **Salida**: Color RGB basado en temperatura
@@ -212,6 +219,7 @@ vec3 corona_color = vec3(1.0, 0.9, 0.6) * fresnel * 1.5;
 Para modificar la apariencia de la estrella, edita los siguientes valores en `src/shaders.rs`:
 
 ### Vertex Shader:
+
 ```glsl
 // En turbulence():
 float noise_scale = 0.3;              // ↑ más detalle, ↓ menos detalle
@@ -220,6 +228,7 @@ float distortion_amplitude = 0.15;    // ↑ más distorsión, ↓ más suave
 ```
 
 ### Fragment Shader:
+
 ```glsl
 // CAPA 1: Actividad base
 float base_scale = 2.0;               // Tamaño de patrones base
@@ -243,13 +252,13 @@ float fresnel = pow(..., 3.0);        // Potencia de efecto fresnel
 
 ## 📊 Evaluación de Criterios
 
-| Criterio | Implementación |
-|----------|----------------|
-| **Creatividad visual y realismo** | ✅ Combinación de 3 tipos de ruido + gradiente de temperatura + corona |
-| **Complejidad del shader** | ✅ Perlin FBM (5 octavas) + Simplex + Cellular + múltiples capas |
-| **Tiempo y animación continua** | ✅ `uniform float time` con animación cíclica infinita |
-| **Uso de funciones de ruido** | ✅ Perlin, Simplex y Cellular con parámetros ajustables |
-| **Emisión variable** | ✅ Pulsación global + picos de energía aleatorios |
-| **Distorsión/flare en Vertex Shader** | ✅ Turbulencia multi-octava desplazando vértices + efecto fresnel |
-| **Gradiente dinámico de color** | ✅ 5 rangos de temperatura (negro→blanco) basados en intensidad |
-| **Documentación** | ✅ README completo con explicación de uniformes y funciones |
+| Criterio                              | Implementación                                                         |
+| ------------------------------------- | ---------------------------------------------------------------------- |
+| **Creatividad visual y realismo**     | ✅ Combinación de 3 tipos de ruido + gradiente de temperatura + corona |
+| **Complejidad del shader**            | ✅ Perlin FBM (5 octavas) + Simplex + Cellular + múltiples capas       |
+| **Tiempo y animación continua**       | ✅ `uniform float time` con animación cíclica infinita                 |
+| **Uso de funciones de ruido**         | ✅ Perlin, Simplex y Cellular con parámetros ajustables                |
+| **Emisión variable**                  | ✅ Pulsación global + picos de energía aleatorios                      |
+| **Distorsión/flare en Vertex Shader** | ✅ Turbulencia multi-octava desplazando vértices + efecto fresnel      |
+| **Gradiente dinámico de color**       | ✅ 5 rangos de temperatura (negro→blanco) basados en intensidad        |
+| **Documentación**                     | ✅ README completo con explicación de uniformes y funciones            |

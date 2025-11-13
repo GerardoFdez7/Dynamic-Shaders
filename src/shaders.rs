@@ -1,4 +1,6 @@
-/// VERTEX SHADER
+pub use crate::glsl::{VERTEX_SHADER, FRAGMENT_SHADER};
+pub use crate::blit::{BLIT_VERTEX, BLIT_FRAGMENT};
+pub use crate::software_renderer::render_cpu;
 /// 
 /// Este shader realiza:
 /// 1. Transformación de vértices usando matrices MVP (Model-View-Projection)

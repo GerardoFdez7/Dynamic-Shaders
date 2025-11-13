@@ -1,5 +1,8 @@
 use glium::Surface;
 use cgmath::{Matrix4, Point3, Vector3, Rad};
+use glium::{VertexBuffer, IndexBuffer};
+use glium::index::PrimitiveType;
+use glium::texture::{Texture2d, RawImage2d};
 use std::time::Instant;
 use winit::event::{Event, WindowEvent};
 use winit::event_loop::EventLoop;
@@ -8,7 +11,9 @@ use winit::event_loop::EventLoop;
 extern crate glium;
 
 mod sphere;
-mod shaders;
+mod blit;
+mod software_renderer;
+mod glsl;
 
 fn main() {
     // Configuración de la ventana y contexto OpenGL
@@ -18,17 +23,16 @@ fn main() {
         .with_inner_size(1024, 768)
         .build(&event_loop);
 
-    // Generar geometría de la esfera
-    let (vertex_buffer, index_buffer) = sphere::create_sphere(&display, 1.0, 64, 64);
-
-    // Compilar shaders
-    let program = glium::Program::from_source(
-        &display,
-        shaders::VERTEX_SHADER,
-        shaders::FRAGMENT_SHADER,
-        None,
-    )
-    .unwrap();
+    let blit_vertices = vec![
+        blit::BlitVertex { position: [-1.0, -1.0], tex_coords: [0.0, 0.0] },
+        blit::BlitVertex { position: [ 1.0, -1.0], tex_coords: [1.0, 0.0] },
+        blit::BlitVertex { position: [ 1.0,  1.0], tex_coords: [1.0, 1.0] },
+        blit::BlitVertex { position: [-1.0,  1.0], tex_coords: [0.0, 1.0] },
+    ];
+    let blit_indices: Vec<u16> = vec![0, 1, 2, 0, 2, 3];
+    let blit_vbo: VertexBuffer<blit::BlitVertex> = VertexBuffer::new(&display, &blit_vertices).unwrap();
+    let blit_ibo: IndexBuffer<u16> = IndexBuffer::new(&display, PrimitiveType::TrianglesList, &blit_indices).unwrap();
+    let blit_program = glium::Program::from_source(&display, blit::BLIT_VERTEX, blit::BLIT_FRAGMENT, None).unwrap();
 
     // Parámetros de renderizado
     let params = glium::DrawParameters {
@@ -42,6 +46,8 @@ fn main() {
     };
 
     let start_time = Instant::now();
+    let mut fb_width: u32 = 1024;
+    let mut fb_height: u32 = 768;
 
     // Loop principal
     event_loop.run(move |event, window_target| {
@@ -51,6 +57,8 @@ fn main() {
                     window_target.exit();
                 }
                 WindowEvent::Resized(new_size) => {
+                    fb_width = new_size.width;
+                    fb_height = new_size.height;
                     display.resize(new_size.into());
                 }
                 WindowEvent::RedrawRequested => {
@@ -74,33 +82,21 @@ fn main() {
                 // Rotación lenta de la estrella
                 let model = Matrix4::from_angle_y(Rad(elapsed * 0.1));
 
-                    let model_array: [[f32; 4]; 4] = model.into();
-                    let view_array: [[f32; 4]; 4] = view.into();
-                    let perspective_array: [[f32; 4]; 4] = perspective.into();
-
-                    // Uniformes para los shaders
-                    let uniforms = uniform! {
-                        model: model_array,
-                        view: view_array,
-                        projection: perspective_array,
-                        time: elapsed,
-                        camera_pos: [0.0f32, 0.0f32, 3.5f32],
-                    };
-
-                    // Renderizar
+                    let pixels = software_renderer::render_cpu(
+                        fb_width,
+                        fb_height,
+                        elapsed,
+                        model,
+                        view,
+                        perspective,
+                        [0.0f32, 0.0f32, 3.5f32],
+                    );
+                    let raw = RawImage2d::from_raw_rgba_reversed(&pixels, (fb_width, fb_height));
+                    let tex = Texture2d::new(&display, raw).unwrap();
                     let mut target = display.draw();
-                    target.clear_color_and_depth((0.0, 0.0, 0.0, 1.0), 1.0);
-
-                    target
-                        .draw(
-                            &vertex_buffer,
-                            &index_buffer,
-                            &program,
-                            &uniforms,
-                            &params,
-                        )
-                        .unwrap();
-
+                    target.clear_color(0.0, 0.0, 0.0, 1.0);
+                    let uniforms = uniform! { tex: &tex };
+                    target.draw(&blit_vbo, &blit_ibo, &blit_program, &uniforms, &glium::DrawParameters::default()).unwrap();
                     target.finish().unwrap();
                 }
                 _ => {}
