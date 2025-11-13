@@ -13,7 +13,6 @@ extern crate glium;
 mod sphere;
 mod blit;
 mod software_renderer;
-mod glsl;
 
 fn main() {
     // Configuración de la ventana y contexto OpenGL

@@ -1,15 +1,15 @@
-# Dynamic Star Shader - Rust OpenGL
+# Dynamic Star Shader - Rust Software Renderer
 
-Este proyecto implementa una estrella/sol animado usando **Rust**, **OpenGL** y **shaders GLSL** con funciones de ruido avanzadas.
+Este proyecto implementa una estrella/sol animado con **renderizado por software** en **Rust**. La **GPU** se usa únicamente para presentar la imagen final en la ventana mediante un blit a pantalla completa; el efecto visual no se ejecuta en shaders en la GPU.
 
 <div align="center">
-  <img src="gif.gif" alt="Demo del Shader Dinámico">
+  <img src="sol.gif" alt="Demo del Shader Dinámico">
 </div>
 
 ## 📋 Requisitos del Sistema
 
 - **Rust** 1.70 o superior
-- **OpenGL** 3.3 o superior
+- **OpenGL** 3.3 o superior (solo para crear ventana y presentar la textura)
 - Sistema operativo: Windows, Linux o macOS
 
 ---
@@ -42,223 +42,57 @@ La aplicación abrirá una ventana de 1024x768 mostrando la estrella animada.
 
 ```
 Dynamic-Shaders/
-├── Cargo.toml              # Configuración y dependencias
+├── Cargo.toml                 # Configuración y dependencias
 ├── src/
-│   ├── main.rs            # Loop principal y configuración OpenGL
-│   ├── sphere.rs          # Generación procedural de la esfera
-│   └── shaders.rs         # Código GLSL de vertex y fragment shaders
-└── README.md              # Este archivo
+│   ├── main.rs               # Loop principal y presentación (blit)
+│   ├── software_renderer.rs  # Renderizado por software y shading
+│   ├── blit.rs               # Shaders mínimos de presentación (quad pantalla)
+│   ├── shaders.rs            # Reexports para compatibilidad
+│   └── sphere.rs             # Generación procedural (no utilizada actualmente)
+└── README.md                 # Este archivo
 ```
 
 ---
 
-## 🔧 Documentación de Shaders
+## 🔧 Renderizado por Software
 
-### **VERTEX SHADER** (`shaders.rs`)
+### Flujo de render
 
-#### Uniformes:
+- Generación por píxel del color usando ray casting hacia una esfera y shading con ruido.
+- Reconstrucción del rayo de cámara a partir de `model`, `view` y `projection`.
+- Intersección analítica con esfera unitaria y cálculo de normal.
+- Cálculo de ruido procedimental y efectos (pulsación, picos de energía, corona/fresnel).
+- Empaquetado en `Vec<u8>` RGBA y presentación como textura en la ventana.
 
-| Uniforme     | Tipo    | Descripción                         |
-| ------------ | ------- | ----------------------------------- |
-| `model`      | `mat4`  | Matriz de transformación del modelo |
-| `view`       | `mat4`  | Matriz de vista de la cámara        |
-| `projection` | `mat4`  | Matriz de proyección perspectiva    |
-| `time`       | `float` | Tiempo transcurrido en segundos     |
+### Implementación principal
 
-#### Funciones de Ruido:
+- Función: `render_cpu(...)` en `src/software_renderer.rs:106`.
+- Uso en el loop de ventana: `src/main.rs:86`.
+- Presentación con quad de pantalla y shaders mínimos: `src/blit.rs:1`.
 
-**1. Simplex Noise 3D** (`snoise(vec3 v)`)
+### Funciones de ruido y efectos
 
-- **Entrada**: Coordenadas 3D en espacio de ruido
-- **Salida**: Valor de ruido en rango aproximado [-1, 1]
-- **Uso**: Base para la distorsión de superficie
-- Basado en el algoritmo de Stefan Gustavson (más eficiente que Perlin clásico)
-
-**2. Turbulencia** (`turbulence(vec3 p, float time_offset)`)
-
-- **Entrada**:
-  - `p`: Posición 3D
-  - `time_offset`: Desplazamiento temporal para animación
-- **Salida**: Suma de 4 octavas de ruido absoluto
-- **Parámetros configurables**:
-  - Frecuencia inicial: `1.0`
-  - Amplitud inicial: `1.0`
-  - Octavas: `4`
-  - Factor de frecuencia: `2.0` (cada octava duplica la frecuencia)
-  - Factor de amplitud: `0.5` (cada octava reduce amplitud a la mitad)
-
-#### Proceso de Distorsión:
-
-```glsl
-// Parámetros ajustables
-float noise_scale = 0.3;              // Escala espacial del ruido
-float time_speed = 0.4;               // Velocidad de animación
-float distortion_amplitude = 0.15;    // Amplitud del desplazamiento
-
-// Calcular ruido con animación temporal
-vec3 noise_pos = position * noise_scale + vec3(time * time_speed);
-float turbulent_noise = turbulence(noise_pos, time * 0.2);
-
-// Desplazar vértices a lo largo de la normal
-vec3 distorted_position = position + normal * turbulent_noise * distortion_amplitude;
-```
-
----
-
-### **FRAGMENT SHADER** (`shaders.rs`)
-
-#### Uniformes:
-
-| Uniforme     | Tipo    | Descripción                              |
-| ------------ | ------- | ---------------------------------------- |
-| `time`       | `float` | Tiempo transcurrido en segundos          |
-| `camera_pos` | `vec3`  | Posición de la cámara en espacio mundial |
-
-#### Funciones de Ruido:
-
-**1. Perlin Noise 3D** (`perlin(vec3 P)`)
-
-- **Entrada**: Coordenadas 3D
-- **Salida**: Valor de ruido en rango aproximado [-1, 1]
-- **Uso**: Patrones de actividad solar base
-- Implementación clásica con interpolación suave (fade function)
-
-**2. Fractal Brownian Motion** (`fbm(vec3 p)`)
-
-- **Entrada**: Posición 3D
-- **Salida**: Suma ponderada de 5 octavas de Perlin noise
-- **Parámetros**:
-  - Octavas: `5`
-  - Frecuencia inicial: `1.0`
-  - Amplitud inicial: `0.5`
-  - Lacunaridad: `2.0` (multiplicador de frecuencia)
-  - Ganancia: `0.5` (multiplicador de amplitud)
-- **Uso**: Crear patrones complejos y naturales de turbulencia solar
-
-**3. Cellular Noise / Worley Noise** (`cellular(vec3 p)`)
-
-- **Entrada**: Posición 3D
-- **Salida**: Distancia al punto celular más cercano [0, 1]
-- **Algoritmo**:
-  - Divide el espacio en celdas 3D
-  - Coloca un punto aleatorio en cada celda
-  - Retorna la distancia al punto más cercano
-- **Uso**: Simular manchas solares (regiones oscuras)
-- **Búsqueda**: 3×3×3 vecindad (27 celdas)
-
-#### Sistema de Capas de Ruido:
-
-El shader combina **3 capas** de ruido para crear complejidad visual:
-
-```glsl
-// CAPA 1: Actividad solar base (50% peso)
-float base_scale = 2.0;
-float base_time_speed = 0.3;
-float base_activity = fbm(v_position * base_scale + vec3(time * base_time_speed));
-
-// CAPA 2: Turbulencia (30% peso)
-float turb_scale = 3.5;
-float turb_time_speed = 0.5;
-float turbulence = abs(perlin(v_position * turb_scale + vec3(time * turb_time_speed)));
-
-// CAPA 3: Manchas solares (20% peso)
-float spot_scale = 1.5;
-float spots = cellular(v_position * spot_scale + vec3(0.0, time * 0.1, 0.0));
-spots = 1.0 - spots; // Invertir para manchas oscuras
-
-// Combinar
-float combined_noise = base_activity * 0.5 + turbulence * 0.3 + spots * 0.2;
-```
-
-#### Gradiente de Temperatura (`temperatureGradient(float t)`)
-
-Simula el **espectro de emisión de cuerpo negro** (escala de temperatura):
-
-| Rango     | Color                        | Temperatura Simulada |
-| --------- | ---------------------------- | -------------------- |
-| 0.0 - 0.2 | Negro → Rojo oscuro          | ~1000K - 2000K       |
-| 0.2 - 0.4 | Rojo oscuro → Rojo brillante | ~2000K - 3500K       |
-| 0.4 - 0.6 | Rojo → Naranja               | ~3500K - 4500K       |
-| 0.6 - 0.8 | Naranja → Amarillo           | ~4500K - 5500K       |
-| 0.8 - 1.0 | Amarillo → Blanco            | ~5500K - 7000K+      |
-
-**Entrada**: Intensidad normalizada [0, 1]  
-**Salida**: Color RGB basado en temperatura
-
-#### Emisión Variable:
-
-```glsl
-// Pulsación global suave
-float pulse = sin(time * 1.5) * 0.5 + 0.5;
-combined_noise += pulse * 0.15;
-
-// Picos de energía aleatorios
-float energy_spike = perlin(v_position * 8.0 + vec3(time * 2.0));
-energy_spike = smoothstep(0.4, 0.6, energy_spike);
-intensity += energy_spike * 0.3;
-```
-
-#### Efecto Corona (Fresnel):
-
-```glsl
-// Calcular ángulo de visión
-vec3 view_dir = normalize(camera_pos - v_world_position);
-float fresnel = pow(1.0 - abs(dot(normal, view_dir)), 3.0);
-
-// Intensificar en los bordes
-float corona_intensity = 1.0 + fresnel * 2.5;
-
-// Color de corona
-vec3 corona_color = vec3(1.0, 0.9, 0.6) * fresnel * 1.5;
-```
-
----
+- Perlin 3D + FBM (5 octavas): `src/software_renderer.rs:20`, `src/software_renderer.rs:52`.
+- Cellular/Worley: `src/software_renderer.rs:64`.
+- Gradiente de temperatura: `src/software_renderer.rs:86`.
+- Fresnel/corona y pulsación temporal: `src/software_renderer.rs:157` y `src/software_renderer.rs:165`.
 
 ## 🎯 Parámetros Ajustables
 
-Para modificar la apariencia de la estrella, edita los siguientes valores en `src/shaders.rs`:
+- `base_scale`, `base_time_speed`: controlan la actividad base del ruido.
+- `cellular_scale`: controla tamaño/contraste de manchas.
+- Pulsación y picos de energía: controlan la emisión variable.
 
-### Vertex Shader:
-
-```glsl
-// En turbulence():
-float noise_scale = 0.3;              // ↑ más detalle, ↓ menos detalle
-float time_speed = 0.4;               // ↑ más rápido, ↓ más lento
-float distortion_amplitude = 0.15;    // ↑ más distorsión, ↓ más suave
-```
-
-### Fragment Shader:
-
-```glsl
-// CAPA 1: Actividad base
-float base_scale = 2.0;               // Tamaño de patrones base
-float base_time_speed = 0.3;          // Velocidad de evolución
-
-// CAPA 2: Turbulencia
-float turb_scale = 3.5;               // Frecuencia de turbulencia
-float turb_time_speed = 0.5;          // Velocidad de turbulencia
-
-// CAPA 3: Manchas solares
-float spot_scale = 1.5;               // Tamaño de manchas
-
-// Pulsación
-float pulse = sin(time * 1.5);        // Frecuencia de pulsación (1.5 Hz)
-
-// Corona
-float fresnel = pow(..., 3.0);        // Potencia de efecto fresnel
-```
+Estos parámetros están definidos dentro de `render_cpu(...)` y funciones auxiliares en `src/software_renderer.rs`.
 
 ---
 
 ## 📊 Evaluación de Criterios
 
-| Criterio                              | Implementación                                                         |
-| ------------------------------------- | ---------------------------------------------------------------------- |
-| **Creatividad visual y realismo**     | ✅ Combinación de 3 tipos de ruido + gradiente de temperatura + corona |
-| **Complejidad del shader**            | ✅ Perlin FBM (5 octavas) + Simplex + Cellular + múltiples capas       |
-| **Tiempo y animación continua**       | ✅ `uniform float time` con animación cíclica infinita                 |
-| **Uso de funciones de ruido**         | ✅ Perlin, Simplex y Cellular con parámetros ajustables                |
-| **Emisión variable**                  | ✅ Pulsación global + picos de energía aleatorios                      |
-| **Distorsión/flare en Vertex Shader** | ✅ Turbulencia multi-octava desplazando vértices + efecto fresnel      |
-| **Gradiente dinámico de color**       | ✅ 5 rangos de temperatura (negro→blanco) basados en intensidad        |
-| **Documentación**                     | ✅ README completo con explicación de uniformes y funciones            |
+| Criterio                                   | Implementación                                                                |
+| ------------------------------------------ | ----------------------------------------------------------------------------- |
+| **Renderizado verdaderamente en software** | ✅ Shading y geometría en CPU (`render_cpu`), GPU solo para presentar textura |
+| **Creatividad visual y realismo**          | ✅ Perlin + FBM + Cellular + gradiente de temperatura + corona/fresnel        |
+| **Animación continua**                     | ✅ Tiempo y pulsación integrados en el cálculo de ruido                       |
+| **Parámetros ajustables**                  | ✅ Variables en `software_renderer.rs` para controlar apariencia              |
+| **Modularización**                         | ✅ Separación en `software_renderer.rs`, `blit.rs`, `glsl.rs`, `shaders.rs`   |
